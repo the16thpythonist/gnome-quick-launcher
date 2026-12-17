@@ -1,0 +1,7 @@
+{
+  "uuid": "quick-launcher-test@the16thpythonist.github.io",
+  "name": "Quick Launcher test driver",
+  "description": "Drives Quick Launcher inside a headless test shell. Not for normal use.",
+  "shell-version": ["50"],
+  "version": 1
+}

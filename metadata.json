@@ -1,0 +1,9 @@
+{
+  "uuid": "quick-launcher@the16thpythonist.github.io",
+  "name": "Quick Launcher",
+  "description": "A small search box for starting apps and switching windows, opened with Super+Ctrl+Alt+Z (e.g. sent by keyd for Caps+Alt+Z) on the screen you are working on. Type part of an app's name or a window's title, pick a row with the arrow keys and press Enter. A running app has two rows: 'running' switches to its window, 'new window' opens another one. Super+W opens the same box with open windows only.",
+  "shell-version": ["50"],
+  "settings-schema": "org.gnome.shell.extensions.quick-launcher",
+  "url": "https://github.com/the16thpythonist/gnome-quick-launcher",
+  "version": 1
+}
