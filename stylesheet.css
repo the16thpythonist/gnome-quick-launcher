@@ -72,3 +72,43 @@
   color: rgba(255, 255, 255, 0.5);
   padding: 6px 10px;
 }
+
+/* Action menu on the selected window row (Right opens it). */
+.quick-launcher-actions {
+  spacing: 4px;
+}
+
+.quick-launcher-action {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 9.5pt;
+  border-radius: 7px;
+  padding: 3px 9px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid transparent;
+}
+
+.quick-launcher-action-content {
+  spacing: 5px;
+}
+
+.quick-launcher-action-icon {
+  icon-size: 14px;
+}
+
+.quick-launcher-action:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.quick-launcher-action:selected {
+  color: #1c1c1c;
+  background-color: #f6d32d;
+}
+
+.quick-launcher-action.kill {
+  color: #ff8a80;
+}
+
+.quick-launcher-action.kill:selected {
+  color: #ffffff;
+  background-color: #e01b24;
+}

@@ -13,6 +13,11 @@
       <summary>Open the window switcher</summary>
       <description>Shortcut that opens the search box with open windows only (all workspaces, most recently used first).</description>
     </key>
+    <key name="close-window" type="as">
+      <default><![CDATA[['<Super><Control><Alt>w']]]></default>
+      <summary>Close the selected window</summary>
+      <description>Shortcut inside the open launcher that closes the window of the selected row (like its close button); the launcher stays open. The default is meant to be sent by a key remapper (keyd: Caps+W).</description>
+    </key>
     <key name="max-rows" type="i">
       <range min="3" max="20"/>
       <default>8</default>

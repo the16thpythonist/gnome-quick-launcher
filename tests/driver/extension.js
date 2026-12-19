@@ -291,6 +291,130 @@ async function run() {
     await press(Clutter.KEY_w, [SUPER]);
     check('Super+W again closes it', l.closed && Main.modalCount === 0);
 
+    // ---- action menu on window rows (Right)
+    const CAPS_W = [Clutter.KEY_w, [SUPER, Clutter.KEY_Control_L, Clutter.KEY_Alt_L]];
+    for (const t of ['Delta', 'Echo', 'Foxtrot', 'Golf'])
+        wins[t] = await openWindow(t);
+    wins.Alpha.activate(global.get_current_time());
+    await sleep(400);
+
+    l = await open('w');
+    await type('delta');
+    await press(Clutter.KEY_Right);
+    check('Right on a window row opens the menu on Close', l.menu === 0 && l.menuButtons.length === 3,
+        `menu ${l.menu}, ${l.menuButtons.length} buttons`);
+    await screenshot('05-menu');
+    await press(Clutter.KEY_Right);
+    check('Right moves to the next button', l.menu === 1 && l.menuButtons[1].has_style_pseudo_class('selected'));
+    await press(Clutter.KEY_Right);
+    await press(Clutter.KEY_Right);
+    check('Right stops at the last button (Kill)', l.menu === 2);
+    await press(Clutter.KEY_Left);
+    await press(Clutter.KEY_Left);
+    await press(Clutter.KEY_Left);
+    check('Left on the first button folds the menu', l.menu === -1 && l.menuButtons.length === 0 && !l.closed);
+    await press(Clutter.KEY_Right);
+    await press(Clutter.KEY_Escape);
+    check('Esc folds the menu, launcher stays', l.menu === -1 && !l.closed);
+    await press(Clutter.KEY_Right);
+    await type('x');
+    check('typing folds the menu', l.menu === -1);
+    l.setQuery('');
+    await type('delta');
+    await press(Clutter.KEY_Right);
+    await press(Clutter.KEY_Down);
+    check('Down folds the menu', l.menu === -1);
+    l.setQuery('');
+    await type('delta');
+    await press(Clutter.KEY_Left);
+    await press(Clutter.KEY_Right);
+    check('Right with the caret inside the text moves the caret', l.menu === -1);
+    await press(Clutter.KEY_Right);
+    check('Right with the caret at the end opens the menu', l.menu === 0);
+
+    // Close
+    await press(Clutter.KEY_Return);
+    const deltaGone = await waitFor(() => findWindows('Delta').length === 0);
+    await sleep(300);
+    check('Close closes the window, launcher stays open', deltaGone && !l.closed && Main.modalCount === 1);
+    check('closed window leaves the list', !names(l).includes('Delta') && l.menu === -1, names(l).join(', '));
+
+    // Caps+W
+    l.setQuery('');
+    await type('echo');
+    await press(...CAPS_W);
+    const echoGone = await waitFor(() => findWindows('Echo').length === 0);
+    await sleep(300);
+    check('Caps+W closes the selected window, launcher stays in windows mode',
+        echoGone && !l.closed && l.mode === 'windows');
+
+    // Kill
+    l.setQuery('');
+    await type('foxtrot');
+    await press(Clutter.KEY_Right);
+    await press(Clutter.KEY_Right);
+    await press(Clutter.KEY_Right);
+    await screenshot('06-kill');
+    await press(Clutter.KEY_Return);
+    const foxGone = await waitFor(() => findWindows('Foxtrot').length === 0);
+    await sleep(300);
+    check('Kill ends the window\'s process, launcher stays open', foxGone && !l.closed);
+    check('Kill leaves other processes alone', findWindows('Alpha').length === 1 && findWindows('Golf').length === 1);
+
+    // Clicking a button
+    l.setQuery('');
+    await type('golf');
+    await press(Clutter.KEY_Right);
+    const [bx, by] = l.menuButtons[0].get_transformed_position();
+    click(bx + 8, by + 6);
+    const golfGone = await waitFor(() => findWindows('Golf').length === 0);
+    await sleep(300);
+    check('clicking the Close button closes the window', golfGone && !l.closed);
+
+    // App rows get no menu
+    await press(Clutter.KEY_Escape);
+    l = await open();
+    await type('quokka');
+    await press(Clutter.KEY_Right);
+    check('Right on an app row does nothing', l.items[0]?.kind === 'app' && l.menu === -1 && !l.closed);
+    await press(Clutter.KEY_Escape);
+
+    // Bring here: Charlie (workspace 2, screen 1) to workspace 1 and Bravo's
+    // screen. Bravo is on every workspace (only the primary screen has
+    // workspaces), so focus Alpha first to be on workspace 1.
+    Main.activateWindow(wins.Alpha, global.get_current_time());
+    await sleep(600);
+    wins.Bravo.activate(global.get_current_time());
+    await sleep(400);
+    l = await open('w');
+    await type('charlie');
+    await press(Clutter.KEY_Right);
+    await press(Clutter.KEY_Right);
+    await press(Clutter.KEY_Return);
+    await sleep(600);
+    check('Bring here moves the window to this workspace and screen and focuses it',
+        l.closed && focusTitle() === 'Charlie' && wins.Charlie.located_on_workspace(global.workspace_manager.get_workspace_by_index(0)) &&
+        wins.Charlie.get_monitor() === 1 && global.workspace_manager.get_active_workspace_index() === 0,
+        `${focusTitle()}, ws ${wins.Charlie.get_workspace()?.index()}, monitor ${wins.Charlie.get_monitor()}, ` +
+        `active ${global.workspace_manager.get_active_workspace_index()}`);
+
+    // ... and from workspace 2 to workspace 1 on the same (primary) screen.
+    wins.Charlie.move_to_monitor(0);
+    await sleep(200);
+    wins.Charlie.change_workspace_by_index(1, false);
+    Main.activateWindow(wins.Alpha, global.get_current_time());
+    await sleep(600);
+    l = await open('w');
+    await type('charlie');
+    await press(Clutter.KEY_Right);
+    await press(Clutter.KEY_Right);
+    await press(Clutter.KEY_Return);
+    await sleep(600);
+    check('Bring here on the primary screen changes the workspace, not the view',
+        focusTitle() === 'Charlie' && wins.Charlie.get_workspace()?.index() === 0 &&
+        wins.Charlie.get_monitor() === 0 && global.workspace_manager.get_active_workspace_index() === 0,
+        `${focusTitle()}, ws ${wins.Charlie.get_workspace()?.index()}, monitor ${wins.Charlie.get_monitor()}`);
+
     // ---- clicking a row
     l = await open('w');
     await type('bravo');
@@ -378,6 +502,14 @@ async function docs() {
     await sleep(300);
     await shootScreen('windows');
     log(`docs windows: ${l.items.map(i => `${i.name} [${i.tag ?? ''}]`).join(', ')}`);
+    await press(Clutter.KEY_Escape);
+
+    l = await open('w');
+    await press(Clutter.KEY_Right);
+    await sleep(300);
+    await shootScreen('actions');
+    log(`docs actions: menu on ${l.items[l.selected]?.name}`);
+    await press(Clutter.KEY_Escape);
     await press(Clutter.KEY_Escape);
     log('DONE');
 }

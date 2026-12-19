@@ -3,7 +3,8 @@
 // Quick Launcher: Super+Ctrl+Alt+Z (keyd: Caps+Alt+Z) opens a small search box on the screen of the
 // focused window. It finds installed apps and open windows. A running app has
 // two rows: 'running' switches to its window, 'new window' opens another one.
-// Super+W opens the same box with windows only.
+// Super+W opens the same box with windows only. On a window row, Right opens
+// a small action menu (Close, Bring here, Kill); Caps+W closes the window.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -22,6 +23,15 @@ import {isShortcut} from './util.js';
 const ICON_SIZE = 28;
 const MAX_RESULTS = 60;
 const FOLLOW_TIMEOUT = 15;   // s to wait for the window of a started app
+
+// The menu Right opens on a window row. Kill sits last, away from the
+// button the menu starts on.
+const ACTIONS = [
+    {id: 'close', label: 'Close', icon: 'window-close-symbolic'},
+    {id: 'here', label: 'Bring here', icon: 'focus-windows-symbolic'},
+    {id: 'kill', label: 'Kill', icon: 'process-stop-symbolic'},
+];
+const SHELL_PID = new Gio.Credentials().get_unix_pid();
 
 // ---------------------------------------------------------------- items
 
@@ -157,6 +167,27 @@ function appRows(item) {
     ];
 }
 
+/**
+ * SIGKILL to the process that owns a window, and so to all its other windows
+ * (one process can hold many, e.g. every GNOME Terminal window).
+ *
+ * @param {Meta.Window} win - the window
+ */
+function killWindow(win) {
+    const pid = win.get_pid();
+    if (pid > 0 && pid !== SHELL_PID) {
+        try {
+            Gio.Subprocess.new(['kill', '-KILL', String(pid)], Gio.SubprocessFlags.STDERR_SILENCE);
+            return;
+        } catch (e) {
+            console.warn(`Quick Launcher: kill ${pid}: ${e.message}`);
+        }
+    }
+    // No process id: let Mutter cut the client off.
+    if (pid !== SHELL_PID)
+        win.kill();
+}
+
 // ---------------------------------------------------------------- the box
 
 class Launcher {
@@ -169,6 +200,7 @@ class Launcher {
         this._closed = false;
         this._selected = 0;
         this._offset = 0;
+        this._menu = -1;     // focused button of the action menu, -1 = folded
         this._items = [];
         this._apps = mode === 'all' ? collectApps() : [];
         this._windows = collectWindows();
@@ -216,6 +248,10 @@ class Launcher {
         this._grab = Main.pushModal(this._backdrop);
         this._entry.grab_key_focus();
 
+        // A closed or killed window leaves the list; the box stays open.
+        for (const item of this._windows)
+            this._connect(item.window, 'unmanaged', () => this._forget(item.window));
+
         const close = () => this.close();
         this._connect(global.workspace_manager, 'active-workspace-changed', close);
         this._connect(Main.overview, 'showing', close);
@@ -250,6 +286,14 @@ class Launcher {
 
     get rows() {
         return this._list.get_children();
+    }
+
+    get menu() {
+        return this._menu;
+    }
+
+    get menuButtons() {
+        return this._actionButtons ?? [];
     }
 
     get boxRect() {
@@ -287,6 +331,21 @@ class Launcher {
         this._items = rank(this._apps, this._windows, this._entry.text, this._mode);
         this._selected = 0;
         this._offset = 0;
+        this._menu = -1;
+        this._render();
+    }
+
+    // A window went away: drop it, keep the selection on the same row number.
+    _forget(window) {
+        if (this._closed)
+            return;
+        this._windows = this._windows.filter(w => w.window !== window);
+        const selected = this._selected, offset = this._offset;
+        this._items = rank(this._apps, this._windows, this._entry.text, this._mode);
+        this._menu = -1;
+        const n = this._items.length;
+        this._selected = Math.max(0, Math.min(n - 1, selected));
+        this._offset = Math.max(0, Math.min(offset, this._selected, n - this._maxRows()));
         this._render();
     }
 
@@ -298,6 +357,7 @@ class Launcher {
         const n = this._items.length;
         if (n === 0)
             return;
+        this._menu = -1;
         this._selected = Math.max(0, Math.min(n - 1, this._selected + step));
         const rows = this._maxRows();
         if (this._selected < this._offset)
@@ -308,6 +368,7 @@ class Launcher {
     }
 
     _render() {
+        this._actionButtons = [];
         this._list.destroy_all_children();
         if (this._items.length === 0) {
             this._list.add_child(new St.Label({
@@ -346,7 +407,9 @@ class Launcher {
         row.add_child(name);
 
         const tag = item.tag;
-        if (tag) {
+        if (index === this._selected && this._menu >= 0) {
+            row.add_child(this._makeMenu(item));
+        } else if (tag) {
             const label = new St.Label({
                 style_class: `quick-launcher-tag ${item.kind} ${item.action ?? ''}`,
                 text: tag,
@@ -362,14 +425,104 @@ class Launcher {
         return row;
     }
 
+    // The buttons that replace the tag of the selected row.
+    _makeMenu(item) {
+        const box = new St.BoxLayout({
+            style_class: 'quick-launcher-actions',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        ACTIONS.forEach((action, i) => {
+            const content = new St.BoxLayout({style_class: 'quick-launcher-action-content'});
+            content.add_child(new St.Icon({icon_name: action.icon, style_class: 'quick-launcher-action-icon'}));
+            content.add_child(new St.Label({text: action.label, y_align: Clutter.ActorAlign.CENTER}));
+            // Not an St.Button: its release would still reach the row and
+            // pick the row. This one keeps the release to itself.
+            const button = new St.Bin({
+                style_class: `quick-launcher-action ${action.id}`,
+                child: content,
+                reactive: true,
+                track_hover: true,
+            });
+            if (i === this._menu)
+                button.add_style_pseudo_class('selected');
+            button.connect('button-release-event', () => {
+                this._runAction(item, action.id);
+                return Clutter.EVENT_STOP;
+            });
+            box.add_child(button);
+            this._actionButtons.push(button);
+        });
+        return box;
+    }
+
+    _menuMove(step) {
+        this._menu = Math.max(0, Math.min(ACTIONS.length - 1, this._menu + step));
+        this._render();
+    }
+
+    _closeMenu() {
+        this._menu = -1;
+        this._render();
+    }
+
+    _runAction(item, id) {
+        if (!item || item.kind !== 'window')
+            return;
+        const win = item.window;
+        if (id === 'here') {
+            this._activate({...item, action: 'here'});
+            return;
+        }
+        if (id === 'close') {
+            // Same as the window's own close button; the app may still ask
+            // to save first. The row goes once the window is gone.
+            win.delete(global.get_current_time());
+        } else if (id === 'kill') {
+            killWindow(win);
+        }
+        if (this._menu >= 0)
+            this._closeMenu();
+    }
+
     _onKeyPress(event) {
         const sym = event.get_key_symbol();
         const state = event.get_state();
         const ctrl = (state & Clutter.ModifierType.CONTROL_MASK) !== 0;
         const shift = (state & Clutter.ModifierType.SHIFT_MASK) !== 0;
 
+        const item = this._items[this._selected];
         if (sym === Clutter.KEY_Escape) {
-            this.close();
+            if (this._menu >= 0)
+                this._closeMenu();
+            else
+                this.close();
+            return Clutter.EVENT_STOP;
+        }
+        // Before the switcher shortcut: <Super>w would also match Caps+W
+        // (Super+Ctrl+Alt+W).
+        if (isShortcut(this._settings, 'close-window', event)) {
+            this._runAction(item, 'close');
+            return Clutter.EVENT_STOP;
+        }
+        if (this._menu >= 0) {
+            if (sym === Clutter.KEY_Right) {
+                this._menuMove(1);
+                return Clutter.EVENT_STOP;
+            }
+            if (sym === Clutter.KEY_Left) {
+                if (this._menu === 0)
+                    this._closeMenu();
+                else
+                    this._menuMove(-1);
+                return Clutter.EVENT_STOP;
+            }
+            if (sym === Clutter.KEY_Return || sym === Clutter.KEY_KP_Enter || sym === Clutter.KEY_ISO_Enter) {
+                this._runAction(item, ACTIONS[this._menu].id);
+                return Clutter.EVENT_STOP;
+            }
+        } else if (sym === Clutter.KEY_Right && item?.kind === 'window' && this._caretAtEnd()) {
+            this._menu = 0;
+            this._render();
             return Clutter.EVENT_STOP;
         }
         // The shortcut again closes; the other one switches what is listed.
@@ -400,6 +553,12 @@ class Launcher {
             return Clutter.EVENT_STOP;
         }
         return Clutter.EVENT_PROPAGATE;
+    }
+
+    _caretAtEnd() {
+        const text = this._entry.clutter_text;
+        const pos = text.get_cursor_position();
+        return pos < 0 || pos >= text.text.length;
     }
 
     setMode(mode) {
@@ -483,6 +642,18 @@ export default class QuickLauncherExtension extends Extension {
 
     _activate(item, monitor) {
         const time = global.get_current_time();
+        if (item.kind === 'window' && item.action === 'here') {
+            // Opposite of switching: the window comes to this workspace and
+            // the launcher's screen.
+            const win = item.window;
+            const ws = global.workspace_manager.get_active_workspace();
+            if (!win.is_on_all_workspaces() && win.get_workspace() !== ws)
+                win.change_workspace(ws);
+            if (win.get_monitor() !== monitor && monitor < global.display.get_n_monitors())
+                win.move_to_monitor(monitor);
+            Main.activateWindow(win, time);
+            return;
+        }
         if (item.kind === 'window') {
             Main.activateWindow(item.window, time);
             return;

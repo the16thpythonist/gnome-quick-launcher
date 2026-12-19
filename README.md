@@ -21,12 +21,29 @@ used first:
 
 ![The window list: windows of four apps, one on the workspace "Writing"](docs/windows.png)
 
+On a **window row**, <kbd>→</kbd> opens a small menu next to the name:
+
+![The action menu on a window row: Close, Bring here, Kill](docs/actions.png)
+
+- **Close** asks the window to close, like its own close button (an app may still ask to save first).
+- **Bring here** moves the window to your current workspace and to the screen the launcher is on,
+  and focuses it: the opposite of picking the row, which takes you to the window.
+- **Kill** ends the window's process at once (SIGKILL). Every other window of that process goes with
+  it: all GNOME Terminal windows share one process, and so do the windows of most browsers.
+
+<kbd>←</kbd>/<kbd>→</kbd> move between the buttons, <kbd>Enter</kbd> or a click runs one,
+<kbd>←</kbd> on the first button or <kbd>Esc</kbd> folds the menu. <kbd>→</kbd> opens the menu only with
+the text cursor at the end of the search text; elsewhere it moves the cursor. After Close and Kill the
+launcher stays open and the window leaves the list, so you can close several in a row. App rows have
+no menu.
+
 ## Shortcuts
 
 | Action | Default | keyd line (CapsLock as layer `nav`) | Gives |
 |---|---|---|---|
 | Apps and windows | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Z</kbd> | `[nav]` and `[nav+alt]` `z = M-C-A-z` | <kbd>Caps</kbd>+<kbd>Z</kbd> or <kbd>Caps</kbd>+<kbd>Alt</kbd>+<kbd>Z</kbd> |
 | Windows only | <kbd>Super</kbd>+<kbd>W</kbd> | – | – |
+| Close the selected window (launcher open) | <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd> | `[nav]` `w = M-C-A-w` | <kbd>Caps</kbd>+<kbd>W</kbd> |
 
 The first default is awkward on purpose: it is meant to be sent by a key remapper such as
 [keyd](https://github.com/rvaiya/keyd) (`capslock = layer(nav)` in `[main]`). keyd names keys by
@@ -59,6 +76,7 @@ No settings window; use `gsettings`:
 S="gsettings --schemadir ~/.local/share/gnome-shell/extensions/quick-launcher@the16thpythonist.github.io/schemas"
 $S set org.gnome.shell.extensions.quick-launcher show-launcher "['<Super>space']"  # shortcut
 $S set org.gnome.shell.extensions.quick-launcher show-windows "['<Super>w']"       # windows-only shortcut
+$S set org.gnome.shell.extensions.quick-launcher close-window "['<Super>q']"        # close the selected window
 $S set org.gnome.shell.extensions.quick-launcher max-rows 10                       # rows shown at once
 $S set org.gnome.shell.extensions.quick-launcher follow-focus false                # leave new windows where GNOME puts them
 ```
